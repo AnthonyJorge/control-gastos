@@ -18,7 +18,8 @@ Landing simple (sin login ni sesiones) para registrar tu salario mensual y tus g
 - **Presupuesto por categoría**: tope mensual por categoría principal (incluye lo gastado en sus subcategorías).
 - **Alertas**: aviso al llegar al 80% del presupuesto o del salario (configurable con `ALERTA_UMBRAL`) y alerta roja al superarlo.
 - **Metas de ahorro**: objetivo, fecha opcional, aportes y retiros (monto negativo) y cálculo de cuánto ahorrar por mes.
-- **Gráficos**: distribución por categoría (dona), presupuesto vs. gastado (barras) y salario vs. gastos de los últimos 6 meses.
+- **Gráficos**: distribución por categoría, avance de cada presupuesto y salario vs. gastos de los últimos 6 meses.
+- **Score crediticio estimado**: puntaje propio de 0 a 100 con nivel y recomendaciones, a partir de tus deudas, líneas de crédito, historial y salario. **No es el score oficial** de Equifax (Infocorp), Experian ni Sentinel; ese lo puedes anotar a mano.
 
 ## Instalación
 
@@ -30,6 +31,7 @@ Ejecuta los scripts en orden con SSMS, Azure Data Studio o `sqlcmd` (como admini
 sqlcmd -S localhost -U sa -C -i sql/01_schema.sql   # crea la BD GestionCostos y las tablas
 sqlcmd -S localhost -U sa -C -i sql/02_seed.sql     # categorías iniciales
 sqlcmd -S localhost -U sa -C -i sql/03_usuario_app.sql  # usuario con permisos mínimos
+sqlcmd -S localhost -U sa -C -i sql/04_score_crediticio.sql  # deudas y perfil crediticio
 ```
 
 Los scripts son idempotentes (se pueden correr más de una vez). **Antes de ejecutar `03_usuario_app.sql`, cambia la contraseña** que trae.
@@ -64,6 +66,27 @@ Abre http://127.0.0.1:3000
 
 La moneda se cambia en `public/app.js` (constante `MONEDA`, por defecto `PEN`).
 
+> **¿Ya tenías la base creada?** Ejecuta solo `sql/04_score_crediticio.sql` y reinicia la app. No modifica tus datos.
+
+## Score crediticio estimado
+
+El cálculo está en `src/score.js`. Cada factor aporta puntos según su peso:
+
+| Factor | Peso | Cómo se mide |
+|---|---|---|
+| Puntualidad | 35 | Mayor atraso de los últimos 12 meses, en los tramos de la SBS para consumo |
+| Uso de tarjetas | 20 | Saldo usado ÷ línea de crédito (ideal: menos de 30%) |
+| Carga de deuda | 15 | Pagos mensuales ÷ salario (ideal: menos de 30 a 35%) |
+| Antigüedad | 15 | Tiempo desde tu primer crédito |
+| Solicitudes recientes | 10 | Créditos pedidos en 6 meses |
+| Variedad | 5 | Tipos de crédito vigentes |
+
+- Niveles: bajo (menos de 50), medio (50 a 74) y alto (75 o más).
+- Si un factor no aplica o falta el dato, su peso se reparte entre los demás.
+- Un atraso de más de 8 días limita el puntaje máximo: 74, 60, 45 o 30 según el tramo.
+- Usa el salario del mes elegido o, si falta, el último registrado antes.
+- Los pesos se inspiran en los que publica FICO. Los niveles, curvas y topes son criterio propio: las centrales peruanas no publican su fórmula.
+
 ## Seguridad y buenas prácticas aplicadas
 
 - **Sin datos sensibles**: no hay usuarios, contraseñas, cuentas bancarias ni datos personales; solo montos, fechas y categorías.
@@ -80,10 +103,12 @@ La moneda se cambia en `public/app.js` (constante `MONEDA`, por defecto `PEN`).
 ```
 gestion-costos/
 ├── public/            # landing (index.html, styles.css, app.js)
-├── sql/               # 01_schema.sql, 02_seed.sql, 03_usuario_app.sql
+├── sql/               # 01_schema.sql, 02_seed.sql, 03_usuario_app.sql, 04_score_crediticio.sql
 ├── src/
 │   ├── server.js      # Express, cabeceras de seguridad, manejo de errores
 │   ├── routes.js      # API REST
+│   ├── credito.js     # API de deudas y perfil crediticio
+│   ├── score.js       # cálculo del score estimado
 │   ├── db.js          # pool de conexión y helper de consultas parametrizadas
 │   └── validate.js    # validaciones de entrada
 ├── .env.example
@@ -99,6 +124,8 @@ Gastos     (Id, Fecha, Monto, CategoriaId → Categorias, Descripcion)
 Presupuestos (Id, CategoriaId → Categorias, Anio, Mes, Monto)  UNIQUE (CategoriaId, Anio, Mes)
 MetasAhorro (Id, Nombre, MontoObjetivo, FechaObjetivo)
 AportesMeta (Id, MetaId → MetasAhorro, Monto, Fecha)
+Deudas (Id, Nombre, Tipo, Saldo, LineaCredito, PagoMensual)
+PerfilCrediticio (Id = 1, PrimerCredito, PeorAtraso, Solicitudes6m, ScoreReal, ScoreRealCentral, ScoreRealFecha)
 ```
 
 ## API
@@ -117,6 +144,11 @@ AportesMeta (Id, MetaId → MetasAhorro, Monto, Fecha)
 | POST | `/api/metas/:id/aportes` | `{ monto }` (negativo = retiro) |
 | DELETE | `/api/metas/:id` | Eliminar meta |
 | GET | `/api/resumen?anio&mes` | KPIs, alertas y datos de los gráficos |
+| GET | `/api/credito?anio&mes` | Perfil, deudas y score estimado |
+| PUT | `/api/credito/perfil` | `{ peorAtraso (0-5), primerCredito? (AAAA-MM), solicitudes6m }` |
+| PUT | `/api/credito/score-real` | `{ score, central, fecha }` (score vacío = borrar) |
+| POST / PUT | `/api/deudas` · `/api/deudas/:id` | `{ nombre, tipo, saldo, linea (solo tarjeta), pagoMensual }` |
+| DELETE | `/api/deudas/:id` | Eliminar deuda |
 | GET | `/api/health` | Estado de la conexión a la BD |
 
 ## Próximos pasos sugeridos

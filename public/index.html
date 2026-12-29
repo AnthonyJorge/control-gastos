@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mis Costos</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top__inner">
+      <div class="marca">
+        <span class="marca__logo" aria-hidden="true">S/</span>
+        <div>
+          <h1>Mis Costos</h1>
+          <p class="muted">Salario, gastos y metas de ahorro en un solo lugar.</p>
+        </div>
+      </div>
+      <div class="top__acciones">
+        <label class="periodo">
+          <span>Mes</span>
+          <input type="month" id="periodo" required>
+        </label>
+        <button type="button" id="btn-tema" class="btn btn--icon" aria-label="Cambiar tema claro/oscuro" title="Cambiar tema"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="contenido">
+    <!-- Resumen: cifra principal + indicadores -->
+    <section class="resumen" aria-label="Resumen del mes">
+      <article class="card hero">
+        <h2 class="etiqueta">Disponible este mes</h2>
+        <p class="hero__valor" id="kpi-disponible">—</p>
+        <p class="hero__sub muted" id="hero-sub">Registra tu salario para empezar.</p>
+        <div class="medidor medidor--hero" id="hero-medidor" role="img" aria-label="Porcentaje del salario usado">
+          <div class="medidor__fill" id="hero-fill"></div>
+        </div>
+        <div class="hero__escala muted"><span>0%</span><span id="hero-uso">0% del salario usado</span><span>100%</span></div>
+      </article>
+
+      <div class="tiles">
+        <article class="card tile">
+          <h2 class="etiqueta">Salario del mes</h2>
+          <form id="form-salario" class="tile__form">
+            <span class="prefijo">S/</span>
+            <input type="number" id="salario" min="0" step="0.01" placeholder="0.00" required aria-label="Salario mensual">
+            <button type="submit" class="btn btn--sm">Guardar</button>
+          </form>
+        </article>
+        <article class="card tile">
+          <h2 class="etiqueta">Gastado</h2>
+          <p class="tile__valor" id="kpi-gastado">—</p>
+          <p class="delta" id="kpi-delta"></p>
+        </article>
+        <article class="card tile">
+          <h2 class="etiqueta">Tasa de ahorro</h2>
+          <p class="tile__valor" id="kpi-ahorro">—</p>
+          <div class="medidor" id="ahorro-medidor"><div class="medidor__fill" id="kpi-barra"></div></div>
+          <p class="estado-txt" id="ahorro-estado"></p>
+        </article>
+      </div>
+    </section>
+
+    <section id="alertas" class="alertas" aria-live="polite"></section>
+
+    <div class="grid">
+      <!-- Registrar gasto -->
+      <section class="card">
+        <div class="card__head">
+          <h2>Registrar gasto</h2>
+          <p class="muted">Anota cada gasto apenas lo hagas.</p>
+        </div>
+        <form id="form-gasto" class="form">
+          <div class="form__fila">
+            <label>Monto (S/)<input type="number" name="monto" min="0.01" step="0.01" required placeholder="0.00"></label>
+            <label>Fecha<input type="date" name="fecha" required></label>
+          </div>
+          <label>Categoría<select name="categoriaId" id="sel-categoria" required></select></label>
+          <label><span>Descripción <span class="muted">(opcional)</span></span>
+            <input type="text" name="descripcion" maxlength="200" placeholder="Ej: almuerzo con amigos"></label>
+          <button type="submit" class="btn">Agregar gasto</button>
+        </form>
+      </section>
+
+      <!-- Distribución -->
+      <section class="card">
+        <div class="card__head">
+          <h2>¿En qué se va mi dinero?</h2>
+          <p class="muted" id="dist-sub">Reparto del gasto del mes por categoría.</p>
+        </div>
+        <div id="dist" class="dist">
+          <div class="segbar" id="segbar" role="list" aria-label="Gasto por categoría"></div>
+          <ol class="ranking" id="ranking"></ol>
+        </div>
+        <p class="vacio muted" id="dona-vacio" hidden>Sin gastos este mes.</p>
+      </section>
+    </div>
+
+    <!-- Presupuestos -->
+    <section class="card">
+      <div class="card__head">
+        <h2>Presupuesto por categoría</h2>
+        <p class="muted">Define un tope mensual; te avisamos al llegar al 80% y al superarlo.</p>
+      </div>
+      <ul class="presupuestos" id="lista-presupuestos"></ul>
+    </section>
+
+    <!-- Evolución -->
+    <section class="card">
+      <div class="card__head card__head--fila">
+        <div>
+          <h2>Últimos 6 meses</h2>
+          <p class="muted">Salario frente a gastos, mes a mes.</p>
+        </div>
+        <ul class="leyenda" aria-label="Leyenda">
+          <li><span class="key key--linea s1"></span>Salario</li>
+          <li><span class="key key--linea s2"></span>Gastos</li>
+        </ul>
+      </div>
+      <div class="lineas" id="chart-evolucion" role="img" aria-label="Salario y gastos de los últimos 6 meses"></div>
+      <details class="tabla-vista">
+        <summary>Ver como tabla</summary>
+        <table class="tabla" id="tabla-evolucion">
+          <thead><tr><th>Mes</th><th class="num">Salario</th><th class="num">Gastos</th><th class="num">Diferencia</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </details>
+    </section>
+
+    <!-- Score crediticio estimado -->
+    <section class="score" aria-label="Score crediticio estimado">
+      <p class="card vacio muted" id="score-error" hidden></p>
+      <div id="score-contenido" hidden>
+        <div class="grid">
+          <section class="card">
+            <div class="card__head">
+              <h2>Score crediticio estimado</h2>
+              <p class="muted">Aproximación propia de 0 a 100. No es tu score oficial.</p>
+            </div>
+            <div class="score__cifra">
+              <span class="score__valor" id="score-valor">—</span>
+              <span class="muted">de 100</span>
+              <span class="chip-estado" id="score-nivel"></span>
+            </div>
+            <div class="medidor medidor--hero" id="score-medidor" role="img"><div class="medidor__fill" id="score-fill"></div></div>
+            <div class="score__escala muted" aria-hidden="true"><span>Bajo</span><span>Medio (50)</span><span>Alto (75)</span></div>
+            <p class="score__nota" id="score-nota"></p>
+            <p class="score__real" id="score-real" hidden></p>
+            <h3 class="etiqueta">Cómo mejorarlo</h3>
+            <ol class="consejos" id="score-consejos"></ol>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <h2>De qué depende</h2>
+              <p class="muted" id="score-ingreso"></p>
+            </div>
+            <ul class="factores" id="score-factores"></ul>
+            <details class="tabla-vista">
+              <summary>Cómo se calcula</summary>
+              <p class="muted">Cada factor suma puntos según su peso: puntualidad 35, uso de tarjetas 20, carga de deuda 15, antigüedad 15, solicitudes recientes 10 y variedad 5. Si un factor no aplica, su peso se reparte entre los demás. Un atraso de más de 8 días limita el puntaje máximo. Los pesos se inspiran en los que publica FICO; Equifax (Infocorp), Experian y Sentinel usan modelos privados, así que tu score real puede ser distinto.</p>
+            </details>
+          </section>
+        </div>
+
+        <div class="grid">
+          <section class="card">
+            <div class="card__head">
+              <h2>Deudas y líneas de crédito</h2>
+              <p class="muted">Actualiza el saldo cuando cambie. Usa un nombre de referencia, nunca el número de tu tarjeta.</p>
+            </div>
+            <ul class="deudas" id="lista-deudas"></ul>
+            <form id="form-deuda" class="form form--deuda">
+              <div class="form__fila">
+                <label>Nombre<input type="text" name="nombre" maxlength="80" placeholder="Ej: Tarjeta BCP" required></label>
+                <label>Tipo<select name="tipo" id="sel-tipo-deuda"></select></label>
+              </div>
+              <div class="form__fila form__fila--3">
+                <label>Saldo (S/)<input type="number" name="saldo" min="0" step="0.01" placeholder="0.00" required></label>
+                <label id="campo-linea">Línea (S/)<input type="number" name="linea" min="0.01" step="0.01" placeholder="0.00" required></label>
+                <label>Pago al mes (S/)<input type="number" name="pagoMensual" min="0" step="0.01" placeholder="0.00" required></label>
+              </div>
+              <button type="submit" class="btn">Agregar deuda</button>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <h2>Tu historial crediticio</h2>
+              <p class="muted">Datos que solo tú conoces y que más pesan en el puntaje.</p>
+            </div>
+            <form id="form-perfil" class="form">
+              <label>Tu mayor atraso en los últimos 12 meses
+                <select name="peorAtraso" required>
+                  <option value="">Selecciona…</option>
+                  <option value="0">Ninguno, siempre pago a tiempo</option>
+                  <option value="1">De 1 a 8 días</option>
+                  <option value="2">De 9 a 30 días</option>
+                  <option value="3">De 31 a 60 días</option>
+                  <option value="4">De 61 a 120 días</option>
+                  <option value="5">Más de 120 días</option>
+                </select></label>
+              <div class="form__fila">
+                <label>Mes de tu primer crédito<input type="month" name="primerCredito" min="1950-01"></label>
+                <label>Créditos pedidos en 6 meses<input type="number" name="solicitudes6m" min="0" max="50" step="1" value="0" required></label>
+              </div>
+              <p class="muted">Si nunca tuviste un crédito, deja vacío el mes.</p>
+              <button type="submit" class="btn">Guardar historial</button>
+            </form>
+            <form id="form-score-real" class="form form--deuda">
+              <h3 class="etiqueta">Tu score real <span class="muted">(opcional)</span></h3>
+              <div class="form__fila form__fila--3">
+                <label>Puntaje<input type="number" name="score" min="0" max="999" step="1" placeholder="0 a 999"></label>
+                <label>Central<select name="central"><option>Equifax (Infocorp)</option><option>Experian</option><option>Sentinel</option><option>Otra</option></select></label>
+                <label>Fecha<input type="date" name="fecha"></label>
+              </div>
+              <button type="submit" class="btn">Guardar score real</button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <!-- Metas -->
+      <section class="card">
+        <div class="card__head">
+          <h2>Metas de ahorro</h2>
+          <p class="muted">Aporta lo que te sobre y mira cuánto te falta.</p>
+        </div>
+        <ul id="lista-metas" class="metas"></ul>
+        <form id="form-meta" class="form form--inline">
+          <input type="text" name="nombre" maxlength="100" placeholder="Nueva meta (ej: Laptop)" required>
+          <input type="number" name="objetivo" min="0.01" step="0.01" placeholder="Objetivo S/" required>
+          <input type="date" name="fechaObjetivo" aria-label="Fecha objetivo (opcional)">
+          <button type="submit" class="btn">Crear</button>
+        </form>
+      </section>
+
+      <!-- Categorías -->
+      <section class="card">
+        <div class="card__head">
+          <h2>Categorías</h2>
+          <p class="muted">Organiza tus gastos en categorías y subcategorías.</p>
+        </div>
+        <ul id="lista-categorias" class="cats"></ul>
+        <form id="form-categoria" class="form form--inline">
+          <input type="text" name="nombre" maxlength="80" placeholder="Nombre" required>
+          <select name="padreId" id="sel-padre"><option value="">— Categoría principal —</option></select>
+          <button type="submit" class="btn">Agregar</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Movimientos -->
+    <section class="card">
+      <div class="card__head">
+        <h2>Gastos del mes</h2>
+      </div>
+      <div class="tabla-scroll">
+        <table class="tabla" id="tabla-gastos">
+          <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th class="num">Monto</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="vacio muted" id="gastos-vacio" hidden>Todavía no registraste gastos en este mes.</p>
+    </section>
+  </main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
